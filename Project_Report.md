@@ -264,17 +264,20 @@ Inactive or blacklisted accounts are blocked at login where applicable.
 
 | Task | Queue | Schedule / trigger | Description |
 |------|-------|--------------------|-------------|
-| `daily_deadline_reminders` | notifications | Daily 08:00 UTC (Beat) or admin manual | Finds approved drives with deadline **tomorrow**; queues reminders to eligible students who have not applied |
-| `send_deadline_reminder` | notifications | Called by daily job | Simulated email reminder |
-| `generate_monthly_admin_report` | reports | 1st of month 09:00 UTC or admin manual | HTML monthly report (drives, applications, selections) for admin |
-| `export_applications_data` | exports | Student-triggered | Writes CSV of application history; console alert when done |
+| `daily_deadline_reminders` | notifications | **08:00 AM IST** daily (Beat) or admin manual | Approved drives with deadline **tomorrow**; eligible active students who have not applied |
+| `send_deadline_reminder` | notifications | Called by daily job | Simulated email reminder (worker console) |
+| `generate_monthly_admin_report` | reports | **09:00 AM IST** on 1st (Beat) or admin manual | HTML monthly report (drives, applications, selections) for admin |
+| `export_applications_data` | exports | Student-triggered | Builds CSV rows as Celery result; console alert; UI polls and downloads |
 | `send_email` | — | Utility | Generic simulated mail |
 
+**Timezone:** `Asia/Kolkata` (IST) in `celery_app.py`  
 **Broker / backend:** Redis `redis://127.0.0.1:6379/0`  
 **Worker (Windows):** `--pool=solo` and queues  
 `celery,notifications,reports,exports`
 
-For local demos, email content is printed in the Celery worker console. Production would attach SMTP or a chat webhook.
+**CSV async path:** `POST /api/student/export-csv` → queue → worker result in Redis → `GET /api/tasks/result/<task_id>` → browser download.
+
+For local demos, email content is printed in the Celery worker console. Production would attach SMTP or a chat webhook. After system clock changes for demos, delete `celerybeat-schedule*` and restart Beat.
 
 ---
 

@@ -151,13 +151,17 @@ start_celery_worker.bat
 celery -A celery_app.celery worker --loglevel=info --pool=solo -Q celery,notifications,reports,exports
 ```
 
-**Beat** (optional — scheduled jobs):
+**Beat** (required for *scheduled* jobs — daily reminders / monthly report):
 
 ```bash
 start_celery_beat.bat
 # or
 celery -A celery_app.celery beat --loglevel=info
 ```
+
+Timezone is **Asia/Kolkata (IST)**. Schedules use the Indian clock, not UTC.
+
+After changing the system clock for a demo, stop Beat, delete local `celerybeat-schedule*` files, then start Beat again so the next run is recalculated.
 
 ---
 
@@ -219,7 +223,8 @@ Also:
 ### Dashboards & jobs
 - `GET /api/company/dashboard`
 - `GET /api/student/dashboard`, `GET /api/student/me`
-- `POST /api/student/export-csv`
+- `POST /api/student/export-csv` — queues Celery export (or sync fallback)
+- `GET /api/tasks/result/<task_id>` — poll async job result (CSV download)
 - `POST /api/tasks/daily-reminders`
 - `POST /api/tasks/monthly-reports`
 - `GET /api/tasks/status`
@@ -251,13 +256,34 @@ To reset demo data: stop the app, delete `instance/ppa.sqlite3`, restart `python
 
 ## Background jobs (Celery)
 
+Configured in `celery_app.py` with timezone **`Asia/Kolkata` (IST)**.
+
 | Job | When | Purpose |
 |-----|------|---------|
-| Daily deadline reminders | 08:00 UTC (beat) or manual | Remind eligible students of drives due tomorrow |
-| Monthly admin report | 1st of month 09:00 UTC or manual | HTML placement activity summary for admin |
-| CSV export | Student-triggered | Application history export + console alert |
+| Daily deadline reminders | **08:00 AM IST** daily (Beat) or admin manual | Eligible students who have not applied to **Approved** drives with deadline **tomorrow** |
+| Monthly admin report | **09:00 AM IST** on the 1st (Beat) or admin manual | HTML placement activity summary for admin |
+| CSV export | Student dashboard → Export CSV | Async job on `exports` queue; UI polls result and downloads file; worker logs alert when done |
 
-Emails are **simulated to the worker console** for local demos (no SMTP required). Wire real SMTP for production.
+### Who gets deadline reminders?
+- **Students only** (not admin/company)
+- Drive must be **Approved** and deadline = **tomorrow** (system date)
+- Student must be active, not blacklisted, eligible (branch + CGPA), and **not already applied**
+
+### How “email” works (local demo)
+Messages are **simulated**: printed on the **Celery worker** console (`EMAIL SENT TO: …`). No SMTP required for demos. Production would use real SMTP / SMS / chat webhook.
+
+### CSV export flow
+1. Student clicks **Export CSV** → `POST /api/student/export-csv` queues Celery  
+2. Worker builds CSV rows, stores result in Redis, prints completion alert  
+3. Frontend polls `GET /api/tasks/result/<task_id>` until ready → browser downloads the file  
+
+### Scheduled-job demo (clock change)
+1. Run Flask + **worker** + **Beat**  
+2. Stop Beat → set system time to ~**7:58–7:59 AM** → delete `celerybeat-schedule*` → start Beat  
+3. At **8:00 AM** worker should log `DAILY DEADLINE REMINDERS JOB STARTED` and any `EMAIL SENT TO` lines  
+4. Reset the system clock afterwards  
+
+Do **not** commit `celerybeat-schedule*`, `*.db-shm`, or `*.db-wal` (local Beat/SQLite runtime files).
 
 ---
 
@@ -289,6 +315,8 @@ For production: change `SECRET_KEY` / password salt, disable debug, use HTTPS, a
 | `No module named 'pkg_resources'` | `pip install "setuptools>=70,<81"` |
 | Blank UI | Hard refresh (Ctrl+F5); check browser console for JS errors |
 | Celery tasks stuck | Worker must listen to queues: `celery,notifications,reports,exports` |
+| CSV says queued but no download | Ensure **worker** is running; hard-refresh UI (Ctrl+F5); worker must finish the task |
+| Scheduled job didn’t fire after clock change | Delete `celerybeat-schedule*` and restart Beat; schedule is **8:00 AM IST** |
 | Redis errors | Start Memurai; app still runs with SimpleCache for non-job features |
 | Schema errors after pull | Delete `instance/ppa.sqlite3` and restart to recreate |
 
