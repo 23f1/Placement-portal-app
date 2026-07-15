@@ -1,0 +1,1331 @@
+openapi: 3.0.3
+info:
+  title: Placement Portal Application (PPA) API
+  description: |
+    REST API for the Placement Portal Application.
+
+    **Roles:** `admin` (institute), `company`, `student`
+
+    **Authentication:** Token-based via Flask-Security-Too.
+    After login, send the token on protected routes:
+
+    ```
+    Authentication-Token: <token>
+    ```
+
+    **Base URL (local):** `http://127.0.0.1:5000`
+  version: 1.0.0
+  contact:
+    name: Placement Portal Development Team
+
+servers:
+  - url: http://127.0.0.1:5000
+    description: Local development server
+  - url: http://localhost:5000
+    description: Localhost
+
+tags:
+  - name: Authentication
+    description: Login and registration
+  - name: Admin
+    description: Institute admin operations
+  - name: Companies
+    description: Company listing and management
+  - name: Students
+    description: Student listing and profiles
+  - name: Branches
+    description: Academic branches
+  - name: Placement Drives
+    description: Placement drive CRUD and approval
+  - name: Applications
+    description: Student applications to drives
+  - name: Dashboards
+    description: Role-specific dashboards
+  - name: Search
+    description: Search companies, students, drives
+  - name: Background Tasks
+    description: Celery jobs and queue status
+
+components:
+  securitySchemes:
+    AuthenticationToken:
+      type: apiKey
+      in: header
+      name: Authentication-Token
+      description: Token returned by POST /api/login
+
+  schemas:
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Operation successful
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Unauthorized
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: admin@ppa.com
+        password:
+          type: string
+          format: password
+          example: admin123
+
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Auth token for subsequent requests
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, company, student]
+        id:
+          type: integer
+
+    StudentRegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          example: John Smith
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        phone:
+          type: string
+        address:
+          type: string
+        cgpa:
+          type: number
+          format: float
+          example: 8.2
+        branch:
+          type: string
+          example: Computer Science
+        graduation_year:
+          type: integer
+          example: 2026
+        dob:
+          type: string
+          format: date
+
+    CompanyRegisterRequest:
+      type: object
+      required: [name, email, password, industry]
+      properties:
+        name:
+          type: string
+          example: TechNova Solutions
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        industry:
+          type: string
+          example: Software / IT
+        years_active:
+          type: integer
+          example: 8
+        hr_contact:
+          type: string
+        website:
+          type: string
+          format: uri
+        description:
+          type: string
+
+    DashboardStats:
+      type: object
+      properties:
+        companies:
+          type: integer
+        students:
+          type: integer
+        drives:
+          type: integer
+        applications:
+          type: integer
+        pending_companies:
+          type: integer
+        pending_drives:
+          type: integer
+        approved_drives:
+          type: integer
+
+    Company:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        industry:
+          type: string
+        years_active:
+          type: integer
+        hr_contact:
+          type: string
+        website:
+          type: string
+        description:
+          type: string
+        approved:
+          type: boolean
+        blacklisted:
+          type: boolean
+        active:
+          type: boolean
+        drive_count:
+          type: integer
+
+    CompanyUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        industry:
+          type: string
+        years_active:
+          type: integer
+        hr_contact:
+          type: string
+        website:
+          type: string
+        description:
+          type: string
+        approved:
+          type: boolean
+        blacklisted:
+          type: boolean
+        active:
+          type: boolean
+
+    Student:
+      type: object
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        dob:
+          type: string
+          format: date
+          nullable: true
+        cgpa:
+          type: number
+        branch:
+          type: string
+        graduation_year:
+          type: integer
+          nullable: true
+        blacklisted:
+          type: boolean
+        active:
+          type: boolean
+        total_applications:
+          type: integer
+        resume_filename:
+          type: string
+          nullable: true
+
+    StudentUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        dob:
+          type: string
+          format: date
+        cgpa:
+          type: number
+        branch:
+          type: string
+        graduation_year:
+          type: integer
+        blacklisted:
+          type: boolean
+        active:
+          type: boolean
+
+    Branch:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          example: Computer Science
+        description:
+          type: string
+
+    BranchCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+
+    PlacementDrive:
+      type: object
+      properties:
+        id:
+          type: integer
+        company_id:
+          type: integer
+        company_name:
+          type: string
+        company_industry:
+          type: string
+        job_title:
+          type: string
+          example: Software Engineer Intern
+        job_description:
+          type: string
+        eligibility_branch:
+          type: string
+          description: Branch name or "All"
+          example: Computer Science
+        eligibility_cgpa:
+          type: number
+          description: Minimum CGPA required
+          example: 7.0
+        eligibility_year:
+          type: integer
+          nullable: true
+          description: Required graduation year; null means any
+        application_deadline:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [Pending, Approved, Closed]
+        location:
+          type: string
+        package:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        applicant_count:
+          type: integer
+        eligible:
+          type: boolean
+          description: Present for student callers — whether current student is eligible
+        already_applied:
+          type: boolean
+          description: Present for student callers
+        my_status:
+          type: string
+          nullable: true
+          description: Current student's application status if applied
+
+    DriveCreate:
+      type: object
+      required: [job_title, application_deadline]
+      properties:
+        job_title:
+          type: string
+        job_description:
+          type: string
+        eligibility_branch:
+          type: string
+          default: All
+        eligibility_cgpa:
+          type: number
+          default: 0
+        eligibility_year:
+          type: integer
+          nullable: true
+        application_deadline:
+          type: string
+          format: date
+          example: "2026-08-15"
+        location:
+          type: string
+        package:
+          type: string
+
+    DriveUpdate:
+      type: object
+      properties:
+        job_title:
+          type: string
+        job_description:
+          type: string
+        eligibility_branch:
+          type: string
+        eligibility_cgpa:
+          type: number
+        eligibility_year:
+          type: integer
+          nullable: true
+        application_deadline:
+          type: string
+          format: date
+        location:
+          type: string
+        package:
+          type: string
+        status:
+          type: string
+          enum: [Pending, Approved, Closed]
+          description: Admin can set any; company may set Closed
+
+    Application:
+      type: object
+      properties:
+        id:
+          type: integer
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        student_email:
+          type: string
+        student_phone:
+          type: string
+        student_cgpa:
+          type: number
+        student_branch:
+          type: string
+        drive_id:
+          type: integer
+        drive_title:
+          type: string
+        company_id:
+          type: integer
+        company_name:
+          type: string
+        applied_on:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [Applied, Shortlisted, Selected, Rejected]
+        notes:
+          type: string
+        deadline:
+          type: string
+          format: date
+
+    ApplicationCreate:
+      type: object
+      required: [drive_id]
+      properties:
+        drive_id:
+          type: integer
+          example: 1
+        notes:
+          type: string
+
+    ApplicationUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [Applied, Shortlisted, Selected, Rejected]
+        notes:
+          type: string
+
+    CompanyDashboard:
+      type: object
+      properties:
+        company_name:
+          type: string
+        industry:
+          type: string
+        approved:
+          type: boolean
+        hr_contact:
+          type: string
+        website:
+          type: string
+        total_drives:
+          type: integer
+        pending_drives:
+          type: integer
+        approved_drives:
+          type: integer
+        total_applicants:
+          type: integer
+        drives:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              job_title:
+                type: string
+              status:
+                type: string
+              deadline:
+                type: string
+              applicant_count:
+                type: integer
+
+    StudentDashboard:
+      type: object
+      properties:
+        student_name:
+          type: string
+        cgpa:
+          type: number
+        branch:
+          type: string
+        graduation_year:
+          type: integer
+        active_applications:
+          type: integer
+        selected_offers:
+          type: integer
+        total_applications:
+          type: integer
+        open_drives:
+          type: integer
+
+    SearchResults:
+      type: object
+      properties:
+        companies:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              industry:
+                type: string
+              approved:
+                type: boolean
+        students:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              email:
+                type: string
+              branch:
+                type: string
+        drives:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              job_title:
+                type: string
+              company_name:
+                type: string
+              status:
+                type: string
+
+    TaskQueued:
+      type: object
+      properties:
+        message:
+          type: string
+        task_id:
+          type: string
+
+    TaskStatus:
+      type: object
+      properties:
+        redis_connected:
+          type: boolean
+        message:
+          type: string
+
+    CsvExportResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        task_id:
+          type: string
+          description: Present when Celery job is queued
+        data:
+          type: array
+          description: Present on sync fallback — rows of CSV cells
+          items:
+            type: array
+            items:
+              type: string
+
+paths:
+  /api/login:
+    post:
+      tags: [Authentication]
+      summary: User login
+      description: Authenticates any role (admin, company, student) and returns a token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Account deactivated or blacklisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/register:
+    post:
+      tags: [Authentication]
+      summary: Student self-registration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRegisterRequest'
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Validation error or email exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/register/company:
+    post:
+      tags: [Authentication]
+      summary: Company self-registration
+      description: Creates a company account with approved=false until admin approves.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRegisterRequest'
+      responses:
+        '201':
+          description: Registered; awaiting admin approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Validation error or email exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/dashboard-stats:
+    get:
+      tags: [Admin]
+      summary: Admin dashboard statistics
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Cached or live stats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardStats'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin role required
+
+  /api/companies:
+    get:
+      tags: [Companies]
+      summary: List companies
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Filter by name or industry
+        - name: industry
+          in: query
+          schema:
+            type: string
+        - name: approved
+          in: query
+          schema:
+            type: string
+            enum: ['1']
+          description: Set to 1 for approved non-blacklisted only
+      responses:
+        '200':
+          description: List of companies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Company'
+    post:
+      tags: [Companies, Admin]
+      summary: Admin add company
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CompanyRegisterRequest'
+                - type: object
+                  properties:
+                    approved:
+                      type: boolean
+                      default: true
+      responses:
+        '201':
+          description: Company created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Validation error
+        '403':
+          description: Admin only
+
+  /api/companies/{company_id}:
+    parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags: [Companies]
+      summary: Update company
+      description: Admin can approve/blacklist; company owner can update profile fields.
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyUpdate'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Unauthorized
+        '404':
+          description: Not found
+    delete:
+      tags: [Companies, Admin]
+      summary: Deactivate / blacklist company
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Company deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Admin only
+
+  /api/students:
+    get:
+      tags: [Students, Admin]
+      summary: List all students
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Student list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Student'
+        '403':
+          description: Admin only
+
+  /api/students/{student_id}:
+    parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags: [Students]
+      summary: Update student profile
+      description: Student can update own profile; admin can blacklist/deactivate.
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentUpdate'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Unauthorized
+    delete:
+      tags: [Students, Admin]
+      summary: Deactivate student
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Student deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Admin only
+
+  /api/student/me:
+    get:
+      tags: [Students, Dashboards]
+      summary: Current student profile
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '403':
+          description: Student role required
+        '404':
+          description: Profile not found
+
+  /api/branches:
+    get:
+      tags: [Branches]
+      summary: List academic branches
+      description: Public endpoint (no auth required). Results may be cached.
+      security: []
+      responses:
+        '200':
+          description: Branch list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Branch'
+    post:
+      tags: [Branches, Admin]
+      summary: Add branch
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchCreate'
+      responses:
+        '201':
+          description: Branch added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Validation error
+        '403':
+          description: Admin only
+
+  /api/branches/{branch_id}:
+    delete:
+      tags: [Branches, Admin]
+      summary: Delete branch
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: branch_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Admin only
+        '404':
+          description: Not found
+
+  /api/drives:
+    get:
+      tags: [Placement Drives]
+      summary: List placement drives
+      description: |
+        - **Admin:** all drives  
+        - **Company:** own drives  
+        - **Student:** Approved and Closed drives (with eligibility flags)
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Pending, Approved, Closed]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: branch
+          in: query
+          schema:
+            type: string
+          description: Filter by eligibility branch (includes All)
+      responses:
+        '200':
+          description: Drive list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlacementDrive'
+    post:
+      tags: [Placement Drives]
+      summary: Create placement drive
+      description: Company only. Company must be approved. Drive starts as Pending.
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriveCreate'
+      responses:
+        '201':
+          description: Drive created; awaiting admin approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  id:
+                    type: integer
+        '400':
+          description: Validation error
+        '403':
+          description: Company not approved or wrong role
+
+  /api/drives/{drive_id}:
+    parameters:
+      - name: drive_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags: [Placement Drives]
+      summary: Update drive
+      description: Admin can approve/close; owning company can edit fields or close.
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriveUpdate'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Unauthorized
+        '404':
+          description: Not found
+    delete:
+      tags: [Placement Drives]
+      summary: Delete drive
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Unauthorized
+
+  /api/applications:
+    get:
+      tags: [Applications]
+      summary: List applications
+      description: |
+        - **Admin:** all  
+        - **Company:** applications to own drives  
+        - **Student:** own applications
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Applied, Shortlisted, Selected, Rejected]
+        - name: drive_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Application list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+    post:
+      tags: [Applications]
+      summary: Apply to a placement drive
+      description: |
+        Student only. Enforces:
+        - Drive is Approved
+        - Deadline not passed
+        - Eligibility (branch, CGPA, year)
+        - No duplicate application to same drive
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreate'
+      responses:
+        '201':
+          description: Application submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  id:
+                    type: integer
+        '400':
+          description: Missing drive_id or deadline passed
+        '403':
+          description: Not eligible or blacklisted
+        '404':
+          description: Drive not open
+        '409':
+          description: Already applied
+
+  /api/applications/{app_id}:
+    parameters:
+      - name: app_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags: [Applications]
+      summary: Update application status
+      description: Company (own drive) or admin — shortlist / select / reject.
+      security:
+        - AuthenticationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationUpdate'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Invalid status
+        '403':
+          description: Unauthorized
+    delete:
+      tags: [Applications]
+      summary: Withdraw application
+      description: Student may withdraw only while status is Applied. Admin may delete.
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Cannot withdraw after shortlist/selection
+        '403':
+          description: Unauthorized
+
+  /api/company/dashboard:
+    get:
+      tags: [Dashboards]
+      summary: Company dashboard
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyDashboard'
+        '403':
+          description: Company role required
+        '404':
+          description: Company profile not found
+
+  /api/student/dashboard:
+    get:
+      tags: [Dashboards]
+      summary: Student dashboard stats
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentDashboard'
+        '403':
+          description: Student role required
+
+  /api/search:
+    get:
+      tags: [Search]
+      summary: Search companies, students, drives
+      security:
+        - AuthenticationToken: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [all, companies, students, drives]
+            default: all
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResults'
+        '400':
+          description: Missing query
+
+  /api/student/export-csv:
+    post:
+      tags: [Applications, Background Tasks]
+      summary: Export application history as CSV
+      description: |
+        Queues a Celery job when Redis/worker is available (202).
+        Falls back to synchronous CSV rows in the response if Celery is unavailable (200).
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Sync export completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsvExportResponse'
+        '202':
+          description: Export job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsvExportResponse'
+        '403':
+          description: Student role required
+
+  /api/tasks/daily-reminders:
+    post:
+      tags: [Background Tasks, Admin]
+      summary: Trigger daily deadline reminders
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Task queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskQueued'
+        '403':
+          description: Admin only
+        '500':
+          description: Celery/Redis error
+
+  /api/tasks/monthly-reports:
+    post:
+      tags: [Background Tasks, Admin]
+      summary: Trigger monthly admin placement report
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Task queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskQueued'
+        '403':
+          description: Admin only
+        '500':
+          description: Celery/Redis error
+
+  /api/tasks/status:
+    get:
+      tags: [Background Tasks, Admin]
+      summary: Check Redis / task queue status
+      security:
+        - AuthenticationToken: []
+      responses:
+        '200':
+          description: Queue healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStatus'
+        '500':
+          description: Redis unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStatus'
